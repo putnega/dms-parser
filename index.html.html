@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DMS Email Parser – DKSH</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --red:#c8102e;--red-dark:#a00c24;--red-dim:#c8102e18;--red-border:#c8102e44;
+  --bg:#0f1117;--surface:#13161f;--border:#1e2230;--border2:#1e2a3a;
+  --text:#e2e8f0;--muted:#64748b;--subtle:#475569;--label:#94a3b8;
+  --green:#22c55e;--green-bg:#14532d;
+}
+body{background:var(--bg);font-family:'IBM Plex Mono','Courier New',monospace;color:var(--text);min-height:100vh}
+::-webkit-scrollbar{width:5px}::-webkit-scrollbar-track{background:var(--surface)}::-webkit-scrollbar-thumb{background:var(--red-border);border-radius:3px}
+
+.header{border-bottom:1px solid var(--border);padding:13px 24px;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--bg);z-index:20}
+.header-left{display:flex;align-items:center;gap:12px}
+.logo{width:30px;height:30px;background:var(--red);border-radius:4px;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff;flex-shrink:0}
+.header-title{font-size:12px;font-weight:600;letter-spacing:.07em;color:#fff}
+.header-sub{font-size:9px;color:var(--subtle);letter-spacing:.1em;margin-top:2px}
+.api-badge{font-size:9px;letter-spacing:.08em;padding:4px 10px;border-radius:3px;cursor:pointer;border:none;font-family:inherit;transition:all .15s}
+.api-badge.set{background:var(--green-bg);color:var(--green)}
+.api-badge.unset{background:var(--red-dim);color:var(--red);border:1px solid var(--red-border)}
+
+.overlay{position:fixed;inset:0;background:#000b;display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
+.modal{background:var(--surface);border:1px solid var(--border2);border-radius:10px;padding:28px;width:100%;max-width:460px;animation:pop .2s ease-out}
+@keyframes pop{from{opacity:0;transform:scale(.95)}to{opacity:1;transform:scale(1)}}
+.modal-title{font-size:13px;font-weight:600;color:#fff;margin-bottom:6px}
+.modal-sub{font-size:11px;color:var(--muted);line-height:1.8;margin-bottom:16px}
+.modal-sub a{color:var(--red);text-decoration:none}
+.modal-warning{background:#78350f18;border:1px solid #78350f55;border-radius:5px;padding:10px 12px;font-size:10px;color:#fbbf24;line-height:1.6;margin-bottom:14px}
+.key-input{width:100%;background:var(--bg);border:1px solid var(--border2);border-radius:5px;color:var(--text);font-family:inherit;font-size:12px;padding:10px 12px;margin-bottom:14px;transition:border .15s}
+.key-input:focus{outline:none;border-color:var(--red)}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.btn{border:none;font-family:inherit;font-size:11px;letter-spacing:.07em;padding:8px 16px;border-radius:4px;cursor:pointer;transition:all .15s}
+.btn-save{background:var(--red);color:#fff}.btn-save:hover{background:var(--red-dark)}
+.btn-cancel{background:none;border:1px solid var(--border2);color:var(--muted)}.btn-cancel:hover{color:var(--text)}
+.btn-clear{background:none;border:1px solid var(--red-border);color:var(--red);font-size:10px;padding:6px 10px}
+
+.main{max-width:760px;margin:0 auto;padding:24px 16px}
+
+.no-key-banner{background:var(--red-dim);border:1px solid var(--red-border);border-radius:7px;padding:12px 16px;margin-bottom:18px;font-size:11px;color:#fca5a5;line-height:1.8}
+.no-key-banner button{background:var(--red);border:none;color:#fff;font-family:inherit;font-size:10px;padding:4px 10px;border-radius:3px;cursor:pointer;margin-left:8px}
+
+.upload-zone{border:2px dashed var(--border2);border-radius:10px;padding:52px 24px;text-align:center;cursor:pointer;transition:all .2s;user-select:none}
+.upload-zone:hover,.upload-zone.drag{border-color:var(--red);background:var(--red-dim)}
+.upload-icon{font-size:36px;margin-bottom:12px}
+.upload-title{font-size:14px;color:#cbd5e1;margin-bottom:6px}
+.upload-title span{color:var(--red)}
+.upload-hint{font-size:10px;color:var(--subtle);letter-spacing:.1em;margin-top:6px}
+
+.loading{text-align:center;padding:72px 0}
+.loading-spinner{font-size:36px;animation:spin 1.2s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.loading-text{font-size:11px;color:var(--muted);letter-spacing:.12em;margin-top:16px}
+.loading-file{font-size:10px;color:#334155;margin-top:6px}
+
+.result-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:10px}
+.result-status{font-size:10px;color:var(--green);letter-spacing:.1em;margin-bottom:3px}
+.result-file{font-size:11px;color:var(--subtle);max-width:380px;word-break:break-all}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+.btn-primary{background:var(--red);border:none;color:#fff;font-family:inherit;font-size:11px;letter-spacing:.07em;padding:8px 16px;border-radius:4px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;transition:background .15s}
+.btn-primary:hover{background:var(--red-dark)}
+.btn-outline{background:none;border:1px solid var(--border2);color:var(--muted);font-family:inherit;font-size:11px;padding:8px 14px;border-radius:4px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;transition:all .15s}
+.btn-outline:hover{border-color:var(--red-border);color:var(--text)}
+
+.tabs{display:flex;border-bottom:1px solid var(--border);margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab-btn{background:none;border:none;border-bottom:2px solid transparent;color:var(--muted);font-family:inherit;font-size:10px;letter-spacing:.1em;padding:9px 15px;cursor:pointer;white-space:nowrap;transition:all .15s}
+.tab-btn:hover{color:#cbd5e1}
+.tab-btn.active{color:#fff;border-bottom-color:var(--red)}
+
+.fields-card{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:6px 14px}
+.field-row{padding:10px 0;border-bottom:1px solid var(--border)}
+.field-row:last-child{border-bottom:none}
+.field-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:5px}
+.field-label{font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--label)}
+.copy-btn{background:none;border:none;cursor:pointer;color:var(--muted);padding:3px 7px;border-radius:3px;font-family:inherit;font-size:10px;letter-spacing:.06em;display:inline-flex;align-items:center;gap:4px;transition:color .15s}
+.copy-btn:hover{color:var(--red)}
+.copy-btn.ok{color:var(--green)}
+.field-input{background:var(--bg);border:1px solid var(--border);border-radius:4px;color:var(--text);font-family:inherit;font-size:12px;padding:8px 10px;width:100%;transition:border .15s;resize:none;line-height:1.5}
+.field-input:focus{outline:none;border-color:#c8102e77}
+
+.footer-bar{margin-top:18px;padding:11px 16px;background:var(--surface);border-radius:6px;border:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.footer-label{font-size:10px;color:var(--muted);letter-spacing:.06em}
+.dms-link{font-size:10px;color:var(--red);text-decoration:none;letter-spacing:.06em;border-bottom:1px solid var(--red-border);padding-bottom:1px}
+.dms-link:hover{color:#ff3355}
+
+.error-box{background:var(--red-dim);border:1px solid var(--red-border);border-radius:7px;padding:16px 18px;font-size:11px;color:#fca5a5;line-height:2;margin-top:4px}
+.error-box b{color:#fff}
+
+.slide-in{animation:slideIn .25s ease-out}
+@keyframes slideIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <div class="logo">D</div>
+    <div>
+      <div class="header-title">DMS EMAIL PARSER</div>
+      <div class="header-sub">DKSH · DEVIATION MANAGEMENT SYSTEM · AUTO-FILL ASSISTANT</div>
+    </div>
+  </div>
+  <button class="api-badge unset" id="apiBadge" onclick="openModal()">⚙ SET API KEY</button>
+</div>
+
+<!-- API Key Modal -->
+<div class="overlay hidden" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-title">🔑 &nbsp;Anthropic API Key</div>
+    <div class="modal-sub">
+      Your key is saved <b>only in this browser</b> (localStorage) — never shared or stored on any server.<br><br>
+      Get a free key at <a href="https://console.anthropic.com/settings/keys" target="_blank">console.anthropic.com</a> → API Keys → Create Key.
+    </div>
+    <div class="modal-warning">⚠️ Each person should enter their own key. Cost is ~$0.001 per email parsed.</div>
+    <input class="key-input" type="password" id="keyInput" placeholder="sk-ant-api03-..." autocomplete="off"/>
+    <div class="modal-actions">
+      <button class="btn btn-clear" onclick="clearKey()">CLEAR KEY</button>
+      <button class="btn btn-cancel" onclick="closeModal()">CANCEL</button>
+      <button class="btn btn-save" onclick="saveKey()">SAVE &amp; CLOSE</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+  <div id="noKeyBanner" class="no-key-banner hidden">
+    ⚠️ No API key set — required to parse emails.
+    <button onclick="openModal()">SET KEY NOW</button>
+  </div>
+
+  <!-- Upload -->
+  <div id="uploadSection">
+    <div class="upload-zone" id="dropZone" onclick="triggerFile()">
+      <div class="upload-icon">📧</div>
+      <div class="upload-title">Drop your <span>.eml</span> file here</div>
+      <div style="font-size:11px;color:var(--subtle);margin:6px 0 10px">OR CLICK TO BROWSE</div>
+      <div class="upload-hint">NEW OUTLOOK EML EXPORT · .EML OR .TXT</div>
+    </div>
+    <input type="file" id="fileInput" accept=".eml,.txt" style="display:none" onchange="handleFile(event)"/>
+  </div>
+
+  <!-- Loading -->
+  <div id="loadingSection" class="loading hidden">
+    <div class="loading-spinner">⚙️</div>
+    <div class="loading-text">PARSING EMAIL WITH AI...</div>
+    <div class="loading-file" id="loadingFileName"></div>
+  </div>
+
+  <!-- Error -->
+  <div id="errorSection" class="hidden"></div>
+
+  <!-- Result -->
+  <div id="resultSection" class="hidden slide-in">
+    <div class="result-header">
+      <div>
+        <div class="result-status">✓ &nbsp;PARSED SUCCESSFULLY</div>
+        <div class="result-file" id="resultFileName"></div>
+      </div>
+      <div class="btn-row">
+        <button class="btn-primary" id="copyAllBtn" onclick="copyAll()">⎘ &nbsp;<span id="copyAllText">COPY ALL FIELDS</span></button>
+        <a class="btn-outline" href="https://dksh.sharepoint.com/sites/PMRA/DMS/SitePages/Home.aspx" target="_blank">OPEN DMS ↗</a>
+        <button class="btn-outline" onclick="reset()">NEW FILE</button>
+      </div>
+    </div>
+    <div class="tabs" id="tabsRow"></div>
+    <div class="fields-card" id="fieldsContainer"></div>
+    <div class="footer-bar">
+      <div class="footer-label">READY · COPY EACH FIELD INTO DMS NEW TICKET</div>
+      <a class="dms-link" href="https://dksh.sharepoint.com/sites/PMRA/DMS/SitePages/Home.aspx" target="_blank">OPEN DMS → NEW TICKET ↗</a>
+    </div>
+  </div>
+</div>
+
+<script>
+const SK = 'dms_parser_apikey';
+const TABS = [
+  {id:"ticket",      label:"TICKET",      fields:["ticket_subject","ticket_type","risk_level","assigned_to"]},
+  {id:"dksh",        label:"DKSH",        fields:["affected_country","date_of_receipt","business_line"]},
+  {id:"causer",      label:"CAUSER",      fields:["causer_type","causer_name"]},
+  {id:"complainant", label:"COMPLAINANT", fields:["complainant_type","complainant_name"]},
+  {id:"product",     label:"PRODUCT",     fields:["product_name_sap","supplier_name","costs_chf","order_number","batch_number","dangerous_good"]},
+  {id:"incidence",   label:"INCIDENCE",   fields:["deviation_type","description","root_cause","immediate_correction","corrective_action"]},
+];
+const LABELS = {
+  ticket_subject:"Ticket Subject",ticket_type:"Ticket Type",risk_level:"Risk Level",assigned_to:"Assigned To",
+  affected_country:"Affected Country",date_of_receipt:"Date of Receipt",business_line:"Business Line",
+  causer_type:"Causer Type",causer_name:"Causer Name",
+  complainant_type:"Complainant Type",complainant_name:"Complainant Name",
+  product_name_sap:"Product Name (SAP)",supplier_name:"Supplier Name",costs_chf:"Costs (CHF)",
+  order_number:"Order Number",batch_number:"Batch Number",dangerous_good:"Dangerous Good",
+  deviation_type:"Deviation Type",description:"Description",root_cause:"Root Cause",
+  immediate_correction:"Immediate Correction",corrective_action:"Corrective Action",
+};
+const MULTILINE=["description","root_cause","immediate_correction","corrective_action"];
+let DATA={}, activeTab="ticket";
+
+// API Key
+function getKey(){return localStorage.getItem(SK)||"";}
+function updateBadge(){
+  const k=getKey(),b=document.getElementById('apiBadge');
+  b.textContent=k?"✓ API KEY SET":"⚙ SET API KEY";
+  b.className="api-badge "+(k?"set":"unset");
+  document.getElementById('noKeyBanner').classList.toggle('hidden',!!k);
+}
+function openModal(){document.getElementById('keyInput').value=getKey();document.getElementById('modalOverlay').classList.remove('hidden');}
+function closeModal(){document.getElementById('modalOverlay').classList.add('hidden');}
+function saveKey(){
+  const v=document.getElementById('keyInput').value.trim();
+  if(!v){alert('Please enter your API key.');return;}
+  localStorage.setItem(SK,v);closeModal();updateBadge();
+}
+function clearKey(){if(confirm('Remove saved API key?')){localStorage.removeItem(SK);closeModal();updateBadge();}}
+document.getElementById('modalOverlay').addEventListener('click',function(e){if(e.target===this)closeModal();});
+
+// File
+function triggerFile(){if(!getKey()){openModal();return;}document.getElementById('fileInput').click();}
+const dz=document.getElementById('dropZone');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag');if(!getKey()){openModal();return;}const f=e.dataTransfer.files[0];if(f)processFile(f);});
+function handleFile(e){const f=e.target.files[0];if(f)processFile(f);}
+function processFile(file){
+  document.getElementById('loadingFileName').textContent=file.name;
+  show('loadingSection');hide('uploadSection');hide('resultSection');hide('errorSection');
+  const r=new FileReader();
+  r.onload=async ev=>await parseWithAI(ev.target.result,file.name);
+  r.readAsText(file);
+}
+
+// Parse
+async function parseWithAI(raw,fileName){
+  let body=raw;
+  const m=raw.match(/Content-Type: text\/plain[\s\S]*?\r?\n\r?\n([\s\S]*?)(?:\r?\n--)/);
+  if(m)body=m[1];
+  body=body.substring(0,3500);
+
+  const prompt=`You are a DKSH logistics data extraction assistant. Extract fields from this email and return ONLY valid JSON — no markdown, no backticks.
+
+Fields to extract:
+- ticket_subject: product name + batch number
+- ticket_type: "Deviation"|"Improvement action"|"Untimely delivery"
+- risk_level: "Critical"|"High"|"Medium"|"Low"|"Not applicable"
+- assigned_to: recipient name or "TBA"
+- affected_country: country of warehouse
+- date_of_receipt: DD/MM/YYYY
+- business_line: "PM-FBI"|"PM-FBI-Seafood"|"PM-PHI"|"PM-PHI-ACI"|"PM-PCI"|"PM-SCI"|"PM-SCI-RB"|"PM-SST-AU"|"PM-SST-NZ"|"PM-others"|"TEC-IMS"|"TEC-others"
+- causer_type: "DKSH"|"Supplier/Client"|"Logistic Service Provider"|"Logistic Service Provider - Inbound"|"Customs"|"Warehouse"|"Other"
+- causer_name: company name
+- complainant_type: "Authority"|"Customer"|"DKSH"|"Supplier/Client"|"Logistic Service Provider"|"Other"
+- complainant_name: person reporting
+- product_name_sap: full product name from Material Description
+- supplier_name: supplier company
+- costs_chf: IDR to CHF (rate 0.000046), 3 decimals
+- order_number: PO number
+- batch_number: batch/lot number
+- dangerous_good: "yes"|"no"
+- deviation_type: "Damage"|"Wrong product"|"Short delivery"|"Over delivery"|"Quality issue"|"Documentation"|"Others"
+- description: 1-2 sentence non-conformance description
+- root_cause: "TBA" if unknown
+- immediate_correction: action taken or "TBA"
+- corrective_action: preventive action or ""
+
+Email:
+${body}`;
+
+  try{
+    const resp=await fetch("https://api.anthropic.com/v1/messages",{
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "x-api-key":getKey(),
+        "anthropic-version":"2023-06-01",
+        "anthropic-dangerous-direct-browser-calls":"true"
+      },
+      body:JSON.stringify({model:"claude-haiku-4-5-20251001",max_tokens:1000,messages:[{role:"user",content:prompt}]})
+    });
+    if(!resp.ok){const e=await resp.json().catch(()=>({}));throw new Error(e?.error?.message||`HTTP ${resp.status}`);}
+    const d=await resp.json();
+    const txt=(d.content||[]).map(b=>b.text||"").join("").trim().replace(/```json|```/g,"").trim();
+    DATA=JSON.parse(txt);
+    renderResult(fileName);
+  }catch(err){showError(err.message);}
+}
+
+// Render
+function renderResult(fn){
+  document.getElementById('resultFileName').textContent=fn;
+  renderTabs();renderFields();
+  hide('loadingSection');hide('uploadSection');hide('errorSection');show('resultSection');
+}
+function renderTabs(){
+  const row=document.getElementById('tabsRow');row.innerHTML="";
+  TABS.forEach(t=>{
+    const b=document.createElement('button');
+    b.className='tab-btn'+(t.id===activeTab?' active':'');
+    b.textContent=t.label;
+    b.onclick=()=>{activeTab=t.id;renderTabs();renderFields();};
+    row.appendChild(b);
+  });
+}
+function renderFields(){
+  const tab=TABS.find(t=>t.id===activeTab);
+  const c=document.getElementById('fieldsContainer');c.innerHTML="";
+  tab.fields.forEach(key=>{
+    const val=DATA[key]||"";
+    const row=document.createElement('div');row.className='field-row';
+    const top=document.createElement('div');top.className='field-top';
+    const lbl=document.createElement('span');lbl.className='field-label';lbl.textContent=LABELS[key];
+    const cb=document.createElement('button');cb.className='copy-btn';
+    cb.innerHTML=copyIco()+" COPY";
+    cb.onclick=()=>{
+      const inp=row.querySelector('.field-input');
+      copyText(inp.value||"");
+      cb.classList.add('ok');cb.innerHTML=checkIco()+" COPIED";
+      setTimeout(()=>{cb.classList.remove('ok');cb.innerHTML=copyIco()+" COPY";},1800);
+    };
+    top.appendChild(lbl);top.appendChild(cb);row.appendChild(top);
+    if(MULTILINE.includes(key)){
+      const ta=document.createElement('textarea');ta.className='field-input';ta.rows=3;ta.value=val;
+      ta.oninput=()=>DATA[key]=ta.value;row.appendChild(ta);
+    }else{
+      const inp=document.createElement('input');inp.type='text';inp.className='field-input';inp.value=val;
+      inp.oninput=()=>DATA[key]=inp.value;row.appendChild(inp);
+    }
+    c.appendChild(row);
+  });
+}
+function copyAll(){
+  const lines=Object.entries(LABELS).map(([k,l])=>`${l}: ${DATA[k]||""}`).join("\n");
+  copyText(lines);
+  const btn=document.getElementById('copyAllBtn');
+  document.getElementById('copyAllText').textContent="ALL COPIED!";
+  btn.style.background="var(--green-bg)";
+  setTimeout(()=>{document.getElementById('copyAllText').textContent="COPY ALL FIELDS";btn.style.background="";},2000);
+}
+function copyText(t){
+  if(navigator.clipboard)navigator.clipboard.writeText(t).catch(()=>fbCopy(t));
+  else fbCopy(t);
+}
+function fbCopy(t){const ta=document.createElement('textarea');ta.value=t;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();document.execCommand('copy');document.body.removeChild(ta);}
+function showError(msg){
+  document.getElementById('errorSection').innerHTML=`<div class="error-box">
+    ⚠️ <b>Error:</b> ${msg}<br>
+    <b>Common fixes:</b><br>
+    • Invalid/expired API key → <button onclick="openModal()" style="background:var(--red);border:none;color:#fff;font-family:inherit;font-size:10px;padding:3px 10px;border-radius:3px;cursor:pointer;margin-left:4px">UPDATE KEY</button><br>
+    • Wrong file → use .eml exported from Outlook (File → Save As → .eml)
+    <br><br><button onclick="reset()" style="background:none;border:1px solid var(--border2);color:var(--muted);font-family:inherit;font-size:10px;padding:6px 14px;border-radius:3px;cursor:pointer">TRY AGAIN</button>
+  </div>`;
+  show('errorSection');hide('loadingSection');
+}
+function reset(){DATA={};activeTab="ticket";document.getElementById('fileInput').value="";hide('resultSection');hide('loadingSection');hide('errorSection');show('uploadSection');}
+function show(id){document.getElementById(id).classList.remove('hidden');}
+function hide(id){document.getElementById(id).classList.add('hidden');}
+function copyIco(){return`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;}
+function checkIco(){return`<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;}
+updateBadge();
+</script>
+</body>
+</html>
